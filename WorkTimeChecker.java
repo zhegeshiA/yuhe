@@ -61,7 +61,6 @@ public class WorkTimeChecker {
         return maxKey;
     }
 
-    // ========== 改动：参数改成 selectedYear，不再固定 currentYear ==========
     private static Date parseInputDate(String s, int selectedYear) {
         if (s == null || s.isEmpty()) return null;
         if (s.contains(".")) {
@@ -99,49 +98,50 @@ public class WorkTimeChecker {
             frame.setSize(950, 750);
             frame.setLayout(null);
 
-            // ========== 新增年份下拉框 ==========
-            JLabel labYearSel = new JLabel("选择年份：");
-            labYearSel.setBounds(10, 10, 75, 22);
-            Integer[] yearOptions = {currentYear, currentYear + 1};
-            JComboBox<Integer> cbYear = new JComboBox<>(yearOptions);
-            cbYear.setBounds(90, 10, 90, 22);
-            cbYear.setSelectedItem(currentYear);
-
+            // ===== 第1行：扫描校验 + 时薪（不设年份选择，默认当前年份）=====
             JLabel labStart = new JLabel("扫描起始：");
-            labStart.setBounds(200, 10, 70, 22);
+            labStart.setBounds(10, 10, 70, 22);
             JTextField tfStart = new JTextField("10.13");
-            tfStart.setBounds(280, 10, 80, 22);
+            tfStart.setBounds(90, 10, 80, 22);
 
             JLabel labEnd = new JLabel("扫描结束：");
-            labEnd.setBounds(390, 10, 70, 22);
+            labEnd.setBounds(200, 10, 70, 22);
             JTextField tfEnd = new JTextField();
-            tfEnd.setBounds(470, 10, 80, 22);
+            tfEnd.setBounds(280, 10, 80, 22);
 
             JButton btnScan = new JButton("开始扫描校验");
-            btnScan.setBounds(570, 8, 130, 26);
+            btnScan.setBounds(390, 8, 130, 26);
 
             JLabel labRate = new JLabel("时薪：");
-            labRate.setBounds(720, 10, 45, 22);
+            labRate.setBounds(550, 10, 45, 22);
             JTextField tfRate = new JTextField("1300");
-            tfRate.setBounds(770, 10, 70, 22);
+            tfRate.setBounds(600, 10, 70, 22);
+
+            // ===== 第2行：新增记录（年份下拉只放这一行）=====
+            JLabel labYearSel = new JLabel("年份：");
+            labYearSel.setBounds(10, 40, 50, 22);
+            Integer[] yearOptions = {currentYear, currentYear + 1};
+            JComboBox<Integer> cbYear = new JComboBox<>(yearOptions);
+            cbYear.setBounds(65, 40, 80, 22);
+            cbYear.setSelectedItem(currentYear);
 
             JLabel labAddDate = new JLabel("新增记录 日期：");
-            labAddDate.setBounds(10, 40, 90, 22);
+            labAddDate.setBounds(160, 40, 90, 22);
             JTextField tfAddDate = new JTextField();
-            tfAddDate.setBounds(110, 40, 80, 22);
+            tfAddDate.setBounds(255, 40, 70, 22);
 
             JLabel labHour = new JLabel("工时：");
-            labHour.setBounds(220, 40, 40, 22);
+            labHour.setBounds(340, 40, 40, 22);
             JTextField tfAddHour = new JTextField();
-            tfAddHour.setBounds(270, 40, 60, 22);
+            tfAddHour.setBounds(385, 40, 55, 22);
 
             JButton btnAdd = new JButton("添加工时");
-            btnAdd.setBounds(360, 38, 100, 26);
+            btnAdd.setBounds(455, 38, 100, 26);
 
             JButton btnCalcSalary = new JButton("按结算周期算工资");
-            btnCalcSalary.setBounds(500, 38, 160, 26);
+            btnCalcSalary.setBounds(575, 38, 160, 26);
 
-            // 查询往后7天
+            // ===== 第3行：查询往后7天（不设年份选择，默认当前年份）=====
             JLabel labQuery = new JLabel("查询起始：");
             labQuery.setBounds(10, 70, 70, 22);
             JTextField tfQueryDate = new JTextField();
@@ -167,13 +167,13 @@ public class WorkTimeChecker {
                 tfEnd.setText(fmtMd.format(Calendar.getInstance().getTime()));
             }
 
+            // 扫描校验：用当前系统年份，不读下拉框
             btnScan.addActionListener(e -> {
-                int selYear = (Integer) cbYear.getSelectedItem();
                 textArea.setText("");
                 String sText = tfStart.getText().trim();
                 String eText = tfEnd.getText().trim();
-                Date start = parseInputDate(sText, selYear);
-                Date end = parseInputDate(eText, selYear);
+                Date start = parseInputDate(sText, currentYear);
+                Date end = parseInputDate(eText, currentYear);
                 if (start == null || end == null) {
                     textArea.append("❌ 日期解析失败！支持格式：10.13 或者 2026-10-13\n");
                     return;
@@ -221,10 +221,10 @@ public class WorkTimeChecker {
                 textArea.setText(sb.toString());
             });
 
+            // 查询往后7天：用当前系统年份，不读下拉框
             btnQuery7.addActionListener(e -> {
-                int selYear = (Integer) cbYear.getSelectedItem();
                 String qText = tfQueryDate.getText().trim();
-                Date queryStart = parseInputDate(qText, selYear);
+                Date queryStart = parseInputDate(qText, currentYear);
                 if (queryStart == null) {
                     textArea.setText("❌ 查询日期解析失败！支持格式：10.13 或者 2026-10-13");
                     return;
@@ -259,6 +259,7 @@ public class WorkTimeChecker {
                 textArea.setText(sb.toString());
             });
 
+            // 添加工时：读下拉框选中的年份
             btnAdd.addActionListener(e -> {
                 int selYear = (Integer) cbYear.getSelectedItem();
                 String dStr = tfAddDate.getText().trim();
@@ -351,8 +352,6 @@ public class WorkTimeChecker {
                 textArea.setText(sb.toString());
             });
 
-            frame.add(labYearSel);
-            frame.add(cbYear);
             frame.add(labStart);
             frame.add(tfStart);
             frame.add(labEnd);
@@ -360,6 +359,8 @@ public class WorkTimeChecker {
             frame.add(btnScan);
             frame.add(labRate);
             frame.add(tfRate);
+            frame.add(labYearSel);
+            frame.add(cbYear);
             frame.add(labAddDate);
             frame.add(tfAddDate);
             frame.add(labHour);
