@@ -61,6 +61,30 @@ public class WorkTimeChecker {
         return maxKey;
     }
 
+    // ========== 改动：参数改成 selectedYear，不再固定 currentYear ==========
+    private static Date parseInputDate(String s, int selectedYear) {
+        if (s == null || s.isEmpty()) return null;
+        if (s.contains(".")) {
+            String[] arr = s.split("\\.");
+            try {
+                int m = Integer.parseInt(arr[0]);
+                int d = Integer.parseInt(arr[1]);
+                Calendar c = Calendar.getInstance();
+                c.set(selectedYear, m - 1, d, 0, 0, 0);
+                c.set(Calendar.MILLISECOND, 0);
+                return c.getTime();
+            } catch (Exception ignored) {
+                return null;
+            }
+        } else {
+            try {
+                return fmtYmd.parse(s);
+            } catch (ParseException ignored) {
+                return null;
+            }
+        }
+    }
+
     public static void main(String[] args) {
         System.setProperty("apple.laf.useScreenMenuBar", "true");
         File jsonFile = new File(JSON_FILE);
@@ -68,42 +92,38 @@ public class WorkTimeChecker {
         loadFromJson();
 
         final int currentYear = Calendar.getInstance().get(Calendar.YEAR);
-        String tempText = "12.12";
-        String maxDateStr = getMaxDateKey();
-        if (maxDateStr != null) {
-            try {
-                Date maxD = fmtYmd.parse(maxDateStr);
-                tempText = fmtMd.format(maxD);
-            } catch (ParseException e) {
-            }
-        } else {
-            tempText = fmtMd.format(Calendar.getInstance().getTime());
-        }
-        final String endDefaultText = tempText;
 
         SwingUtilities.invokeLater(() -> {
             JFrame frame = new JFrame("7天滑动工时校验 + 工资结算（16~次月15）");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setSize(950, 720);
+            frame.setSize(950, 750);
             frame.setLayout(null);
 
+            // ========== 新增年份下拉框 ==========
+            JLabel labYearSel = new JLabel("选择年份：");
+            labYearSel.setBounds(10, 10, 75, 22);
+            Integer[] yearOptions = {currentYear, currentYear + 1};
+            JComboBox<Integer> cbYear = new JComboBox<>(yearOptions);
+            cbYear.setBounds(90, 10, 90, 22);
+            cbYear.setSelectedItem(currentYear);
+
             JLabel labStart = new JLabel("扫描起始：");
-            labStart.setBounds(10, 10, 70, 22);
+            labStart.setBounds(200, 10, 70, 22);
             JTextField tfStart = new JTextField("10.13");
-            tfStart.setBounds(90, 10, 80, 22);
+            tfStart.setBounds(280, 10, 80, 22);
 
             JLabel labEnd = new JLabel("扫描结束：");
-            labEnd.setBounds(200, 10, 70, 22);
-            JTextField tfEnd = new JTextField(endDefaultText);
-            tfEnd.setBounds(280, 10, 80, 22);
+            labEnd.setBounds(390, 10, 70, 22);
+            JTextField tfEnd = new JTextField();
+            tfEnd.setBounds(470, 10, 80, 22);
 
             JButton btnScan = new JButton("开始扫描校验");
-            btnScan.setBounds(400, 8, 130, 26);
+            btnScan.setBounds(570, 8, 130, 26);
 
             JLabel labRate = new JLabel("时薪：");
-            labRate.setBounds(550, 10, 45, 22);
+            labRate.setBounds(720, 10, 45, 22);
             JTextField tfRate = new JTextField("1300");
-            tfRate.setBounds(600, 10, 70, 22);
+            tfRate.setBounds(770, 10, 70, 22);
 
             JLabel labAddDate = new JLabel("新增记录 日期：");
             labAddDate.setBounds(10, 40, 90, 22);
@@ -121,26 +141,39 @@ public class WorkTimeChecker {
             JButton btnCalcSalary = new JButton("按结算周期算工资");
             btnCalcSalary.setBounds(500, 38, 160, 26);
 
-            // ========== 新增：查询往后7天 ==========
+            // 查询往后7天
             JLabel labQuery = new JLabel("查询起始：");
             labQuery.setBounds(10, 70, 70, 22);
             JTextField tfQueryDate = new JTextField();
             tfQueryDate.setBounds(90, 70, 80, 22);
             JButton btnQuery7 = new JButton("查询往后7天");
             btnQuery7.setBounds(200, 68, 130, 26);
-            // =====================================
 
             JTextArea textArea = new JTextArea();
             textArea.setFont(new Font("Menlo", Font.PLAIN, 13));
             JScrollPane scrollPane = new JScrollPane(textArea);
-            scrollPane.setBounds(10, 100, 915, 580);
+            scrollPane.setBounds(10, 100, 915, 610);
+
+            // 初始化默认结束日期
+            String maxDateStr = getMaxDateKey();
+            if (maxDateStr != null) {
+                try {
+                    Date maxD = fmtYmd.parse(maxDateStr);
+                    tfEnd.setText(fmtMd.format(maxD));
+                } catch (ParseException e) {
+                    tfEnd.setText(fmtMd.format(Calendar.getInstance().getTime()));
+                }
+            } else {
+                tfEnd.setText(fmtMd.format(Calendar.getInstance().getTime()));
+            }
 
             btnScan.addActionListener(e -> {
+                int selYear = (Integer) cbYear.getSelectedItem();
                 textArea.setText("");
                 String sText = tfStart.getText().trim();
                 String eText = tfEnd.getText().trim();
-                Date start = parseInputDate(sText, currentYear);
-                Date end = parseInputDate(eText, currentYear);
+                Date start = parseInputDate(sText, selYear);
+                Date end = parseInputDate(eText, selYear);
                 if (start == null || end == null) {
                     textArea.append("❌ 日期解析失败！支持格式：10.13 或者 2026-10-13\n");
                     return;
@@ -154,7 +187,6 @@ public class WorkTimeChecker {
                 while (!cal.getTime().after(end)) {
                     Date windowStart = cal.getTime();
                     double sum = calc7DaySum(windowStart);
-                    // 窗口判定：以窗口第一天为准区分冬假/上课期
                     boolean holiday = isWinterHoliday(windowStart);
                     double weekLimit = getWeekLimitForDay(windowStart);
                     boolean ok = sum <= weekLimit;
@@ -189,10 +221,10 @@ public class WorkTimeChecker {
                 textArea.setText(sb.toString());
             });
 
-            // 新增按钮事件：查询往后7天表格
             btnQuery7.addActionListener(e -> {
+                int selYear = (Integer) cbYear.getSelectedItem();
                 String qText = tfQueryDate.getText().trim();
-                Date queryStart = parseInputDate(qText, currentYear);
+                Date queryStart = parseInputDate(qText, selYear);
                 if (queryStart == null) {
                     textArea.setText("❌ 查询日期解析失败！支持格式：10.13 或者 2026-10-13");
                     return;
@@ -228,9 +260,10 @@ public class WorkTimeChecker {
             });
 
             btnAdd.addActionListener(e -> {
+                int selYear = (Integer) cbYear.getSelectedItem();
                 String dStr = tfAddDate.getText().trim();
                 String hStr = tfAddHour.getText().trim();
-                Date d = parseInputDate(dStr, currentYear);
+                Date d = parseInputDate(dStr, selYear);
                 if (d == null) {
                     textArea.append("\n❌ 添加失败：日期格式错误\n");
                     return;
@@ -245,7 +278,6 @@ public class WorkTimeChecker {
                 String key = fmtYmd.format(d);
                 Double oldVal = workHours.get(key);
 
-                // 单日校验：冬假才检查单日8h
                 boolean dayOverLimit = isWinterHoliday(d) && hour > HOLIDAY_DAY_LIMIT;
                 List<BadItem> badAfterCheck = findAllAffectedWindow(d);
 
@@ -319,6 +351,8 @@ public class WorkTimeChecker {
                 textArea.setText(sb.toString());
             });
 
+            frame.add(labYearSel);
+            frame.add(cbYear);
             frame.add(labStart);
             frame.add(tfStart);
             frame.add(labEnd);
@@ -382,29 +416,6 @@ public class WorkTimeChecker {
         c.setTime(date);
         c.add(Calendar.DAY_OF_MONTH, days);
         return c.getTime();
-    }
-
-    private static Date parseInputDate(String s, int defaultYear) {
-        if (s == null || s.isEmpty()) return null;
-        if (s.contains(".")) {
-            String[] arr = s.split("\\.");
-            try {
-                int m = Integer.parseInt(arr[0]);
-                int d = Integer.parseInt(arr[1]);
-                Calendar c = Calendar.getInstance();
-                c.set(defaultYear, m - 1, d, 0, 0, 0);
-                c.set(Calendar.MILLISECOND, 0);
-                return c.getTime();
-            } catch (Exception ignored) {
-                return null;
-            }
-        } else {
-            try {
-                return fmtYmd.parse(s);
-            } catch (ParseException ignored) {
-                return null;
-            }
-        }
     }
 
     private static double calc7DaySum(Date start) {
@@ -494,5 +505,4 @@ public class WorkTimeChecker {
             JOptionPane.showMessageDialog(null, "读取json失败，使用空数据：" + e.getMessage(), "警告", JOptionPane.WARNING_MESSAGE);
         }
     }
-    //能看到更新吗
 }
