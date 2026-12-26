@@ -33,6 +33,15 @@ public class WorkTimeChecker {
         fmtMd.setLenient(false);
     }
 
+    //安全读取下拉年份，防止null崩溃
+    private static int safeGetYear(JComboBox<Integer> combo, int fallbackYear){
+        Object obj = combo.getSelectedItem();
+        if(obj instanceof Integer){
+            return (Integer) obj;
+        }
+        return fallbackYear;
+    }
+
     // 判断某一天是否属于冬假：12.19 ~ 次年1.6
     private static boolean isWinterHoliday(Date day) {
         Calendar c = Calendar.getInstance();
@@ -123,8 +132,8 @@ public class WorkTimeChecker {
         loadFromJson();
 
         final int currentYear = Calendar.getInstance().get(Calendar.YEAR);
-        Integer[] scanYearOpts = {2025,2026,2027,2028};
-        Integer[] addYearOpts = {2025,2026,2027,2028};
+        //只维护一份年份数组，以后加年份只改这里
+        Integer[] yearOpts = {2025,2026,2027,2028};
 
         SwingUtilities.invokeLater(() -> {
             JFrame frame = new JFrame("7天滑动工时校验 + 工资结算（16~次月15）");
@@ -135,7 +144,7 @@ public class WorkTimeChecker {
             //====第一行：扫描区域====
             JLabel labScanYear = new JLabel("扫描年份：");
             labScanYear.setBounds(10,10,70,22);
-            JComboBox<Integer> cbScanYear = new JComboBox<>(scanYearOpts);
+            JComboBox<Integer> cbScanYear = new JComboBox<>(yearOpts);
             cbScanYear.setBounds(85,10,85,22);
             cbScanYear.setSelectedItem(currentYear);
 
@@ -160,7 +169,7 @@ public class WorkTimeChecker {
             //====第二行：添加工时，年份下拉加宽====
             JLabel labAddYear = new JLabel("新增年份：");
             labAddYear.setBounds(10,40,70,22);
-            JComboBox<Integer> cbAddYear = new JComboBox<>(addYearOpts);
+            JComboBox<Integer> cbAddYear = new JComboBox<>(yearOpts);
             cbAddYear.setBounds(85,40,100,22); //加宽，完整显示2027
             cbAddYear.setSelectedItem(currentYear);
 
@@ -209,7 +218,7 @@ public class WorkTimeChecker {
             }
 
             btnScan.addActionListener(e -> {
-                int selYear = (Integer) cbScanYear.getSelectedItem();
+                int selYear = safeGetYear(cbScanYear,currentYear);
                 textArea.setText("");
                 String sText = tfStart.getText().trim();
                 String eText = tfEnd.getText().trim();
@@ -263,7 +272,7 @@ public class WorkTimeChecker {
             });
 
             btnQuery7.addActionListener(e -> {
-                int selYear = (Integer) cbScanYear.getSelectedItem();
+                int selYear = safeGetYear(cbScanYear,currentYear);
                 String qText = tfQueryDate.getText().trim();
                 Date queryStart = parseInputDate(qText, selYear);
                 if (queryStart == null) {
@@ -301,7 +310,7 @@ public class WorkTimeChecker {
             });
 
             btnAdd.addActionListener(e -> {
-                int selYear = (Integer) cbAddYear.getSelectedItem();
+                int selYear = safeGetYear(cbAddYear,currentYear);
                 String dStr = tfAddDate.getText().trim();
                 String hStr = tfAddHour.getText().trim();
                 Date d = parseInputDate(dStr, selYear);
@@ -309,6 +318,17 @@ public class WorkTimeChecker {
                     textArea.append("\n❌ 添加失败：日期格式错误\n");
                     return;
                 }
+                //新增：拦截保存非法年份记录，杜绝2194一类脏数据写进JSON
+                Calendar checkCal = Calendar.getInstance();
+                checkCal.setTime(d);
+                int newRecordYear = checkCal.get(Calendar.YEAR);
+                if(newRecordYear < MIN_ALLOW_YEAR || newRecordYear > MAX_ALLOW_YEAR){
+                    JOptionPane.showMessageDialog(frame,
+                            "不允许保存年份："+newRecordYear+"\n合法范围："+MIN_ALLOW_YEAR+" ~ "+MAX_ALLOW_YEAR,
+                            "日期非法",JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+
                 double hour;
                 try {
                     hour = Double.parseDouble(hStr);
